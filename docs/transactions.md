@@ -102,14 +102,16 @@ ações em lote não aplicáveis (`400 BULK_ACTION_UNSUPPORTED`).
   transferência separadas (`mergeTransfers: false`). O CSV usa UTF-8 BOM, delimitador `;` e
   proteção contra injeção de fórmulas (`=`, `+`, `-`, `@`).
 
-## Importação de extratos (OFX/QFX e XLSX)
+## Importação de extratos (OFX/QFX, XLSX e CSV)
 
 Além da [conciliação com lançamentos existentes](reconciliation.md#importação-de-extratos), o fluxo
 de importação cobre:
 
 - **Modelo XLSX (`GET /transactions/imports/template`):** gera planilha pronta com colunas `Data`,
-  `Descrição`, `Valor`, `Tipo` (`despesa,receita`) e `Categoria`.
-- **Prévia (`POST /transactions/imports/preview`):** aceita `.ofx`, `.qfx` (Windows-1252) e `.xlsx`
+  `Descrição`, `Valor`, `Tipo` (`despesa,receita`) e `Categoria`. Arquivos `.csv` seguem as mesmas
+  colunas na primeira linha, com delimitador `;`, `,` ou tabulação detectado pelo cabeçalho, aspas
+  no padrão RFC 4180 e codificação UTF-8 (com ou sem BOM) ou Windows-1252.
+- **Prévia (`POST /transactions/imports/preview`):** aceita `.ofx`, `.qfx` (Windows-1252), `.xlsx` e `.csv`
   até **5 MiB** (`400 IMPORT_FILE_TOO_LARGE`) e até **1.000 linhas** (`400 IMPORT_TOO_MANY_ROWS`).
   Calcula `sourceFingerprint` (SHA-256), sinaliza duplicatas já importadas ou conciliadas e sugere
   categorias aprendidas em `import_category_mappings` por descrição normalizada.
@@ -154,4 +156,4 @@ pnpm test:financial-integrity:integration
 ```
 
 As integrações verificam estornos parciais/concorrentes, isolamento entre usuários, lotes atômicos,
-cópias de parcelas e recorrências, importação OFX/XLSX e desfazimento de lotes.
+cópias de parcelas e recorrências, importação OFX/XLSX/CSV e desfazimento de lotes.

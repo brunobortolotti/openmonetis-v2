@@ -845,6 +845,36 @@ test("spreadsheet preview refuses more than 1000 usable rows before querying dup
   );
 });
 
+test("CSV preview follows the spreadsheet template in UTF-8 and Windows-1252", async () => {
+  const csv =
+    "Data;Descrição;Valor;Tipo;Categoria\r\n" +
+    "01/07/2026;Supermercado;189,90;despesa;Alimentação\r\n" +
+    '05/07/2026;"Salário; julho";5.000,00;receita;Salário\r\n' +
+    ";;;;\r\n" +
+    "2026-07-06;Café;-7.5;;\r\n";
+  // Latin-1 bytes match Windows-1252 for every accented letter in the template.
+  for (const content of [Buffer.from(`\uFEFF${csv}`, "utf8"), Buffer.from(csv, "latin1")]) {
+    const f = importFixture();
+    f.dependencies.listImportedExternalIdsForUser = async (_owner, _fingerprint, ids) => {
+      assert.deepEqual(ids, ["spreadsheet-row:2", "spreadsheet-row:3", "spreadsheet-row:5"]);
+      return [];
+    };
+    const result = await f.service.previewTransactionImport(
+      { fileName: "statement.CSV", contentBase64: content.toString("base64") },
+      userId,
+    );
+    assert.deepEqual(
+      result.transactions.map((r) => [r.purchaseDate, r.name, r.amount, r.type, r.categoryName]),
+      [
+        ["2026-07-01", "Supermercado", 189.9, "expense", "Alimentação"],
+        ["2026-07-05", "Salário; julho", 5000, "income", "Salário"],
+        ["2026-07-06", "Café", 7.5, "expense", null],
+      ],
+    );
+    assert.deepEqual(f.batches, []);
+  }
+});
+
 test("generated import template round-trips through the preview parser", async () => {
   const f = importFixture();
   const template = await f.service.generateTransactionImportTemplate();
@@ -869,7 +899,7 @@ for (const [label, fileName, contentBase64, code] of [
   ],
   [
     "unsupported",
-    "statement.csv",
+    "statement.txt",
     Buffer.from("content").toString("base64"),
     "IMPORT_FORMAT_NOT_SUPPORTED",
   ],

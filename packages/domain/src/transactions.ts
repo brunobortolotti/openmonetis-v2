@@ -378,6 +378,57 @@ export function parseOfxStatement(content: string): ImportedStatement {
   };
 }
 
+const csvDelimiters = [";", ",", "\t"] as const;
+
+/**
+ * Splits delimited text (RFC 4180 quoting) into rows of cells. The delimiter is detected from the
+ * header line so files saved by Excel in PT-BR (`;`) and in English locales (`,`) both work.
+ */
+export function parseCsvRows(content: string): string[][] {
+  const text = content.replace(/^﻿/, "");
+  const delimiter = detectCsvDelimiter(text);
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let quoted = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index];
+    if (quoted) {
+      if (char !== '"') cell += char;
+      else if (text[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else quoted = false;
+    } else if (char === '"') {
+      quoted = true;
+    } else if (char === delimiter) {
+      row.push(cell);
+      cell = "";
+    } else if (char === "\n" || char === "\r") {
+      if (char === "\r" && text[index + 1] === "\n") index += 1;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += char;
+    }
+  }
+  if (cell || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
+}
+
+function detectCsvDelimiter(text: string) {
+  const header = text.split(/\r?\n/, 1)[0]?.replace(/"[^"]*"/g, "") ?? "";
+  const counts = csvDelimiters.map((delimiter) => header.split(delimiter).length - 1);
+  const best = Math.max(...counts);
+  return (best > 0 && csvDelimiters[counts.indexOf(best)]) || ",";
+}
+
 export function deriveImportedPeriod(transactions: ImportedTransaction[]) {
   if (!transactions.length) return null;
   const dates = transactions.map((transaction) => transaction.purchaseDate).sort();
