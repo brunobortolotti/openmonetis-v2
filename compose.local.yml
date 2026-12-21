@@ -1,0 +1,17 @@
+# Local override: builds api/web from the working tree instead of pulling published images.
+# Usage: docker compose -f compose.yml -f compose.local.yml up -d --build api recurring-worker web
+services:
+  api:
+    image: openmonetis-api:local
+    build:
+      context: .
+      target: api
+
+  recurring-worker:
+    image: openmonetis-api:local
+
+  web:
+    image: openmonetis-web:local
+    build:
+      context: .
+      target: web
