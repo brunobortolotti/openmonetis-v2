@@ -52,3 +52,5 @@ todos.json
 
 # local Claude Code launch configuration
 /.claude/launch.json
+
+.idea
