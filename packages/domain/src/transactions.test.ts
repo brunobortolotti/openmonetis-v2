@@ -19,6 +19,7 @@ import {
   listRecurrenceDatesInPeriod,
   maximumRecurrenceOccurrenceCount,
   mergeTransferLegs,
+  parseCsvRows,
   previewInstallmentOptions,
   projectTransferOccurrenceLegs,
   rebalanceTwoAmountShares,
@@ -741,4 +742,25 @@ test("a biweekly recurrence repeats every 14 days across month and year boundari
     ["2026-02-02"],
     "the deadline is inclusive",
   );
+});
+
+test("CSV rows detect the header delimiter and honour quoted cells", () => {
+  assert.deepEqual(
+    parseCsvRows(
+      '\uFEFFData;Descrição;Valor;Tipo;Categoria\r\n01/07/2026;"Mercado; ""Bom"" Preço";189,90;despesa;Alimentação\r\n',
+    ),
+    [
+      ["Data", "Descrição", "Valor", "Tipo", "Categoria"],
+      ["01/07/2026", 'Mercado; "Bom" Preço', "189,90", "despesa", "Alimentação"],
+    ],
+  );
+  assert.deepEqual(parseCsvRows('Data,Descrição,Valor\n2026-07-01,"Linha\nquebrada","1,234.50"'), [
+    ["Data", "Descrição", "Valor"],
+    ["2026-07-01", "Linha\nquebrada", "1,234.50"],
+  ]);
+  assert.deepEqual(parseCsvRows("Data\tValor\n2026-07-01\t10"), [
+    ["Data", "Valor"],
+    ["2026-07-01", "10"],
+  ]);
+  assert.deepEqual(parseCsvRows(""), []);
 });

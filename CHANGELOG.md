@@ -7,6 +7,12 @@ O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e 
 
 ## [Unreleased]
 
+### Adicionado
+
+- Importação de lançamentos: arquivos CSV seguindo o mesmo modelo da planilha XLSX (`Data`,
+  `Descrição`, `Valor`, `Tipo` e `Categoria`), com delimitador detectado automaticamente e suporte
+  a UTF-8 ou Windows-1252.
+
 ## [0.24.0] - 2026-12-16
 
 Chega a base para o aplicativo Android, com pareamento por QR Code, API versionada e sessões

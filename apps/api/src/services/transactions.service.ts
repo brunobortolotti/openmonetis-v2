@@ -70,6 +70,7 @@ import {
   normalizeImportedDescriptionKey,
   normalizeImportedType,
   normalizeTransactionAmount,
+  parseCsvRows,
   parseOfxStatement,
   previewInstallmentOptions,
   projectTransactionAllocations,
@@ -270,6 +271,8 @@ function assertBoletoPaymentDateIsNotFuture(data: TransactionInput) {
 const recentEstablishmentsLookbackMonths = 2;
 const recentEstablishmentsLimit = 100;
 const spreadsheetRowIdPrefix = "spreadsheet-row:";
+
+type SpreadsheetRow = { rowNumber: number; cells: unknown[] };
 
 async function translateTransferBalanceError<T>(operation: () => Promise<T>) {
   try {
@@ -882,7 +885,9 @@ export function createTransactionsService(
       if (extension === "ofx" || extension === "qfx") {
         statement = parseOfxStatement(new TextDecoder("windows-1252").decode(content));
       } else if (extension === "xlsx") {
-        statement = await parseSpreadsheetStatement(content);
+        statement = parseSpreadsheetStatement(content, await readXlsxRows(content));
+      } else if (extension === "csv") {
+        statement = parseSpreadsheetStatement(content, readCsvRows(content));
       } else {
         throw badRequest("Statement format is not supported", "IMPORT_FORMAT_NOT_SUPPORTED");
       }
@@ -1353,7 +1358,7 @@ export function createTransactionsService(
     return { batchId, deleted: deleted.length, unlinked: unlinked.length };
   }
 
-  async function parseSpreadsheetStatement(content: Buffer): Promise<ImportedStatement> {
+  async function readXlsxRows(content: Buffer): Promise<SpreadsheetRow[]> {
     const workbook = new ExcelJS.Workbook();
     const workbookData = content.buffer.slice(
       content.byteOffset,
@@ -1361,31 +1366,64 @@ export function createTransactionsService(
     ) as ArrayBuffer;
     await workbook.xlsx.load(workbookData);
     const sheet = workbook.worksheets[0];
-    if (!sheet || sheet.rowCount < 2) throw new Error("Spreadsheet has no rows");
+    if (!sheet) return [];
+
+    const rows: SpreadsheetRow[] = [];
+    sheet.eachRow((row, rowNumber) => {
+      rows.push({
+        rowNumber,
+        cells: Array.from({ length: sheet.columnCount }, (_, index) =>
+          readSpreadsheetValue(row.getCell(index + 1).value),
+        ),
+      });
+    });
+    return rows;
+  }
+
+  function readCsvRows(content: Buffer): SpreadsheetRow[] {
+    return parseCsvRows(decodeCsvContent(content)).map((cells, index) => ({
+      rowNumber: index + 1,
+      cells,
+    }));
+  }
+
+  function decodeCsvContent(content: Buffer) {
+    // Excel saves CSV as UTF-8 only when asked; PT-BR installs default to Windows-1252.
+    try {
+      return new TextDecoder("utf-8", { fatal: true }).decode(content);
+    } catch {
+      return new TextDecoder("windows-1252").decode(content);
+    }
+  }
+
+  function parseSpreadsheetStatement(content: Buffer, rows: SpreadsheetRow[]): ImportedStatement {
+    const [headerRow, ...dataRows] = rows;
+    if (headerRow?.rowNumber !== 1 || !dataRows.length) throw new Error("Spreadsheet has no rows");
 
     const headers = new Map<string, number>();
-    sheet.getRow(1).eachCell((cell, column) => {
-      headers.set(normalizeHeader(readSpreadsheetValue(cell.value)), column);
+    headerRow.cells.forEach((cell, column) => {
+      const header = normalizeHeader(cell ?? "");
+      if (header && !headers.has(header)) headers.set(header, column);
     });
     const dateColumn = findHeader(headers, ["data", "date"]);
     const nameColumn = findHeader(headers, ["descricao", "description", "historico"]);
     const amountColumn = findHeader(headers, ["valor", "amount"]);
     const typeColumn = findHeader(headers, ["tipo", "type"]);
     const categoryColumn = findHeader(headers, ["categoria", "category"]);
-    if (!dateColumn || !nameColumn || !amountColumn) throw new Error("Required columns not found");
+    if (dateColumn === null || nameColumn === null || amountColumn === null)
+      throw new Error("Required columns not found");
 
     const transactions: ImportedTransaction[] = [];
-    sheet.eachRow((row, rowNumber) => {
-      if (rowNumber === 1) return;
-      const rawAmount = readSpreadsheetValue(row.getCell(amountColumn).value);
+    for (const { rowNumber, cells } of dataRows) {
+      const rawAmount = cells[amountColumn];
       const signedAmount = parseSignedSpreadsheetAmount(rawAmount);
       const amount = normalizeImportedAmount(rawAmount);
-      const purchaseDate = parseSpreadsheetDate(row.getCell(dateColumn).value);
-      const name = String(readSpreadsheetValue(row.getCell(nameColumn).value) ?? "")
+      const purchaseDate = parseSpreadsheetDate(cells[dateColumn]);
+      const name = String(cells[nameColumn] ?? "")
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 160);
-      if (!purchaseDate || !name || !amount || amount <= 0) return;
+      if (!purchaseDate || !name || !amount || amount <= 0) continue;
 
       transactions.push({
         // Spreadsheets carry no bank ID. The fingerprint already hashes the file bytes, so the row
@@ -1394,15 +1432,11 @@ export function createTransactionsService(
         purchaseDate,
         amount,
         name,
-        type: normalizeImportedType(
-          typeColumn ? readSpreadsheetValue(row.getCell(typeColumn).value) : null,
-          signedAmount,
-        ),
-        categoryName: categoryColumn
-          ? String(readSpreadsheetValue(row.getCell(categoryColumn).value) ?? "").trim() || null
-          : null,
+        type: normalizeImportedType(typeColumn === null ? null : cells[typeColumn], signedAmount),
+        categoryName:
+          categoryColumn === null ? null : String(cells[categoryColumn] ?? "").trim() || null,
       });
-    });
+    }
     if (!transactions.length) throw new Error("Spreadsheet has no valid transactions");
 
     return {
@@ -1416,7 +1450,7 @@ export function createTransactionsService(
   }
 
   function findHeader(headers: Map<string, number>, names: string[]) {
-    return names.map((name) => headers.get(name)).find(Boolean) ?? null;
+    return names.map((name) => headers.get(name)).find((column) => column !== undefined) ?? null;
   }
 
   function normalizeHeader(value: unknown) {
@@ -1444,8 +1478,7 @@ export function createTransactionsService(
     return amount === null ? undefined : value.includes("-") ? -amount : amount;
   }
 
-  function parseSpreadsheetDate(value: ExcelJS.CellValue) {
-    const raw = readSpreadsheetValue(value);
+  function parseSpreadsheetDate(raw: unknown) {
     if (raw instanceof Date) {
       return `${raw.getUTCFullYear()}-${String(raw.getUTCMonth() + 1).padStart(2, "0")}-${String(raw.getUTCDate()).padStart(2, "0")}`;
     }

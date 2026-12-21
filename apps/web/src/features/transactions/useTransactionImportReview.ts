@@ -154,7 +154,7 @@ export function useTransactionImportReview({
     setError(null);
     const extension = file.name.split(".").at(-1)?.toLowerCase() ?? "";
     if (!acceptedExtensions.includes(extension)) {
-      setError("Formato não suportado. Use OFX, QFX ou XLSX.");
+      setError("Formato não suportado. Use OFX, QFX, XLSX ou CSV.");
       return;
     }
     if (file.size > 5 * 1024 * 1024) {

@@ -47,8 +47,9 @@
   lista ou tarefa com prazo, além de anexos quando um storage S3 está configurado;
 - relatórios de evolução por categoria, distribuição financeira, compromissos futuros,
   parcelamentos e recorrências;
-- importação por planilha (XLSX) ou extrato OFX e caixa de entrada do Companion Android, ambos com
-  **conciliação** contra lançamentos já registrados e regras configuráveis de categorização e pessoa,
+- importação por planilha (XLSX ou CSV) ou extrato OFX e caixa de entrada do Companion Android,
+  ambos com **conciliação** contra lançamentos já registrados e regras configuráveis de
+  categorização e pessoa,
   além da confirmação em lote das capturas que as regras já completaram;
 - modos claro e escuro com múltiplas paletas de temas, um aplicativo instalável pelo navegador,
   pensado para o celular, e pareamento por QR Code com o aplicativo Android;
@@ -176,7 +177,7 @@ detalhes e as convenções no [`guia de arquitetura`](docs/architecture.md).
 - [`docs/cards-and-invoices.md`](docs/cards-and-invoices.md): cartões, regras de fechamento,
   faturas, pagamentos parciais e ajustes;
 - [`docs/transactions.md`](docs/transactions.md): origens de lançamento, estornos, ações em lote,
-  cópias, exportação e importação XLSX/OFX;
+  cópias, exportação e importação XLSX/CSV/OFX;
 - [`docs/installments.md`](docs/installments.md): parcelamentos, simulações e antecipação de
   parcelas no cartão;
 - [`docs/recurring-transactions.md`](docs/recurring-transactions.md): séries, versões, ocorrências e ações de recorrência;
